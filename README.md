@@ -1,4 +1,19 @@
-# MoneyMan 💰
+# MoneyMan
+
+## MoneyMan 2.0 Android alpha
+
+The Kotlin and Compose implementation lives in [`v2/`](v2/). It supports ledger accounts, transfers, budgets, Spaces and offline Insights. Insights includes a reporting calendar, cash-flow and category breakdowns, comparisons, forecasts and reviewed recurring candidates. See the [Insights methodology](docs/INSIGHTS_ENGINE.md) and [Phase 2 verification report](docs/development/PHASE_2_REPORT.md).
+
+With JDK 17 and the Android SDK installed, run the following from the repository root.
+
+```sh
+cd v2
+./gradlew :domain:jvmTest :data:jvmTest :app:lintDebug :app:assembleDebug
+```
+
+Gradle writes the debug APK to `v2/app/build/outputs/apk/debug/app-debug.apk`.
+
+## Original Flutter application
 
 A personal finance tracker built with Flutter. Track daily expenses, set a monthly budget, visualise spending by category, and manage a to-do list that can automatically log expenses when tasks are completed.
 

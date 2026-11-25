@@ -41,3 +41,21 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local Android builds and private data
+/v2/.gradle/
+/v2/.kotlin/
+/v2/**/build/
+/v2/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*
