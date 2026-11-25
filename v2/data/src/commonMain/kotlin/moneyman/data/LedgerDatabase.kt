@@ -48,7 +48,7 @@ data class SpaceItemRow(
     ],
     indices = [
         Index("account"), Index("destination"), Index("category"), Index(value = ["space", "item"]),
-        Index(value = ["item"], unique = true), Index("day"),
+        Index(value = ["item"], unique = true), Index("day"), Index(value = ["amount", "type", "day"]),
     ],
 )
 data class EntryRow(
@@ -123,12 +123,61 @@ interface LedgerDao {
     @Upsert suspend fun saveAllocation(row: AllocationRow)
     @Upsert suspend fun saveSettings(row: SettingsRow)
     @Query("DELETE FROM ledger WHERE id = :id") suspend fun deleteEntry(id: String)
+
+    @Query("SELECT * FROM automation_candidates WHERE status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE') ORDER BY timestamp DESC")
+    fun candidates(): Flow<List<CandidateRow>>
+    @Query("SELECT * FROM automation_candidates WHERE id = :id")
+    suspend fun candidate(id: String): CandidateRow?
+    @Query("SELECT * FROM automation_candidates WHERE fingerprint = :fingerprint")
+    suspend fun candidateByFingerprint(fingerprint: String): CandidateRow?
+    @Query("""
+        SELECT * FROM automation_candidates WHERE id != :id AND currency = :currency AND amount = :amount
+        AND type = :type AND merchantKey = :merchantKey AND timestamp BETWEEN :from AND :to
+        AND status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE', 'CONFIRMED', 'LINKED')
+        ORDER BY timestamp DESC
+    """)
+    suspend fun candidatesMatching(id: String, currency: String, amount: Long, type: String,
+                                   merchantKey: String, from: Long, to: Long): List<CandidateRow>
+    @Query("""
+        SELECT * FROM ledger WHERE amount = :amount AND type = :type AND day BETWEEN :firstDay AND :lastDay
+        ORDER BY day DESC, createdAt DESC
+    """)
+    suspend fun entriesMatching(amount: Long, type: String, firstDay: Int, lastDay: Int): List<EntryRow>
+    @Query("""
+        SELECT ledger.* FROM ledger JOIN automation_candidates ON ledger.id = automation_candidates.entryId
+        WHERE automation_candidates.merchantKey = :merchantKey AND ledger.type = :type
+        AND automation_candidates.status = 'CONFIRMED'
+        ORDER BY ledger.createdAt DESC LIMIT 30
+    """)
+    suspend fun approvedHistory(merchantKey: String, type: String): List<EntryRow>
+    @Insert suspend fun insertCandidate(row: CandidateRow)
+    @Update suspend fun updateCandidate(row: CandidateRow)
+    @Query("""
+        UPDATE automation_candidates SET status = 'EXPIRED', merchant = '', merchantKey = '', referenceHash = NULL,
+        accountHint = NULL, categoryHint = NULL, amount = 0
+        WHERE status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE') AND timestamp < :cutoff
+    """)
+    suspend fun expireCandidates(cutoff: Long)
+
+    @Query("SELECT * FROM automation_merchant_rules ORDER BY merchantKey, type")
+    fun merchantRules(): Flow<List<MerchantRuleRow>>
+    @Upsert suspend fun saveMerchantRule(row: MerchantRuleRow)
+    @Query("DELETE FROM automation_merchant_rules WHERE merchantKey = :merchantKey AND type = :type")
+    suspend fun deleteMerchantRule(merchantKey: String, type: String)
+
+    @Query("SELECT * FROM automation_account_mappings ORDER BY source, account, maskedSuffix")
+    fun accountMappings(): Flow<List<AccountMappingRow>>
+    @Upsert suspend fun saveAccountMapping(row: AccountMappingRow)
+    @Query("DELETE FROM automation_account_mappings WHERE source = :source AND account = :account AND maskedSuffix = :maskedSuffix")
+    suspend fun deleteAccountMapping(source: String, account: String, maskedSuffix: String)
+
 }
 
 @Database(
     entities = [AccountRow::class, CategoryRow::class, EntryRow::class, SpaceRow::class,
-        SpaceItemRow::class, BudgetRow::class, AllocationRow::class, SettingsRow::class],
-    version = 1,
+        SpaceItemRow::class, BudgetRow::class, AllocationRow::class, SettingsRow::class,
+        CandidateRow::class, MerchantRuleRow::class, AccountMappingRow::class],
+    version = 2,
     exportSchema = true,
 )
 @ConstructedBy(LedgerDatabaseConstructor::class)

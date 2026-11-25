@@ -5,6 +5,7 @@ import androidx.room.useWriterConnection
 import moneyman.domain.EntryType
 import moneyman.domain.BudgetMode
 import moneyman.domain.SpaceStatus
+import moneyman.domain.automation.normalizeMerchant
 
 class LedgerRepository(private val database: LedgerDatabase) {
     private val dao = database.dao()
@@ -16,6 +17,141 @@ class LedgerRepository(private val database: LedgerDatabase) {
     val budgets = dao.budgets()
     val allocations = dao.allocations()
     val settings = dao.settings()
+    val candidates = dao.candidates()
+    val merchantRules = dao.merchantRules()
+    val accountMappings = dao.accountMappings()
+
+    suspend fun ingest(row: CandidateRow): String = write {
+        require(row.entryId == null && row.status == "NEEDS_REVIEW")
+        require(row.id.length in 1..128 && row.fingerprint.matches(Regex("[a-f0-9]{64}")))
+        require(row.referenceHash == null || row.referenceHash.matches(Regex("[a-f0-9]{64}")))
+        require(row.source.length in 1..128 && row.parser.length in 1..128 && row.confidence.length in 1..32)
+        require(row.merchant.length in 1..120 && row.merchantKey.length in 1..120)
+        require(row.currency.matches(Regex("[A-Z]{3}")) && row.amount > 0)
+        require(row.type == "EXPENSE" || row.type == "INCOME")
+        require(row.timestamp in 0..Long.MAX_VALUE - DuplicateWindowMillis)
+        dao.candidateByFingerprint(row.fingerprint)?.let { return@write it.id }
+        val possible = candidateDuplicates(row).isNotEmpty() || ledgerDuplicates(row).isNotEmpty()
+        dao.insertCandidate(row.copy(status = if (possible) "POSSIBLE_DUPLICATE" else "NEEDS_REVIEW"))
+        row.id
+    }
+
+    suspend fun duplicateMatches(candidateId: String): DuplicateMatches = write {
+        val row = requireNotNull(dao.candidate(candidateId))
+        DuplicateMatches(candidateDuplicates(row).map { it.id }, ledgerDuplicates(row))
+    }
+
+    suspend fun approveCandidate(id: String, update: CandidateApproval): String = write {
+        val candidate = requireNotNull(dao.candidate(id))
+        candidate.entryId?.let { return@write it }
+        requireReviewable(candidate)
+        requireLedgerCurrency(candidate)
+        if (!update.resolveDuplicate) {
+            val matches = candidateDuplicates(candidate)
+            require(matches.none { it.entryId != null } && ledgerDuplicates(candidate).isEmpty()) {
+                "Link the matching recorded transaction or explicitly confirm a different purchase"
+            }
+            require(matches.isEmpty() || update.reviewedPendingMatches) { "Review the matching alerts before approval" }
+        }
+        val item = update.item?.let { itemId ->
+            requireNotNull(dao.item(itemId)).also {
+                require(it.estimated != null && dao.linkedEntry(it.id) == null) { "Purchase is already linked or has no estimate" }
+                require(candidate.type == "EXPENSE" && (update.space == null || update.space == it.spaceId))
+            }
+        }
+        val entry = EntryRow(
+            id = "automation:$id", type = candidate.type, amount = candidate.amount,
+            account = update.account, day = candidate.day, destination = null,
+            category = update.category, space = item?.spaceId ?: update.space, item = item?.id,
+            title = update.title.trim(), description = null, createdAt = candidate.timestamp, modifiedAt = candidate.timestamp,
+        )
+        require(dao.entry(entry.id) == null && entry.title.length in 1..120)
+        validateEntry(entry)
+        dao.saveEntry(entry)
+        if (item != null) dao.saveItem(item.copy(completed = true))
+        if (update.rememberRule) {
+            val category = requireNotNull(update.category) { "Choose a category before saving a rule" }
+            dao.saveMerchantRule(MerchantRuleRow(candidate.merchantKey, candidate.type, category, entry.title))
+        }
+        dao.updateCandidate(candidate.copy(status = "CONFIRMED", entryId = entry.id))
+        entry.id
+    }
+
+    suspend fun linkCandidate(id: String, entryId: String): String = write {
+        val candidate = requireNotNull(dao.candidate(id))
+        candidate.entryId?.let {
+            require(it == entryId)
+            return@write it
+        }
+        requireReviewable(candidate)
+        requireLedgerCurrency(candidate)
+        val entry = requireNotNull(dao.entry(entryId))
+        require(entry.amount == candidate.amount && entry.type == candidate.type) {
+            "The linked transaction must match the detected amount and type"
+        }
+        dao.updateCandidate(candidate.copy(status = "LINKED", entryId = entry.id))
+        entry.id
+    }
+
+    suspend fun rejectCandidate(id: String) = write {
+        val candidate = requireNotNull(dao.candidate(id))
+        if (candidate.status == "REJECTED") return@write
+        requireReviewable(candidate)
+        dao.updateCandidate(candidate.copy(
+            status = "REJECTED", merchant = "", merchantKey = "", amount = 0,
+            accountHint = null, categoryHint = null, referenceHash = null,
+        ))
+    }
+
+    suspend fun expireCandidatesBefore(cutoffTimestamp: Long) = write { dao.expireCandidates(cutoffTimestamp) }
+
+    suspend fun approvedHistory(merchantKey: String, type: String): List<EntryRow> = dao.approvedHistory(merchantKey, type)
+
+    suspend fun saveMerchantRule(row: MerchantRuleRow) = write {
+        require(row.merchantKey.length in 1..120)
+        require(row.type == "EXPENSE" || row.type == "INCOME")
+        require(dao.category(row.category)?.type == row.type)
+        require(row.merchantName == null || row.merchantName.length in 1..120)
+        dao.saveMerchantRule(row)
+    }
+
+    suspend fun deleteMerchantRule(merchantKey: String, type: String) = dao.deleteMerchantRule(merchantKey, type)
+
+    suspend fun saveAccountMapping(row: AccountMappingRow) {
+        require(row.source.length in 1..128 && (row.maskedSuffix.isEmpty() || row.maskedSuffix.matches(Regex("[0-9]{4}"))))
+        dao.saveAccountMapping(row)
+    }
+
+    suspend fun deleteAccountMapping(source: String, account: String, maskedSuffix: String = "") =
+        dao.deleteAccountMapping(source, account, maskedSuffix)
+
+    private fun requireReviewable(row: CandidateRow) {
+        require(row.status == "NEEDS_REVIEW" || row.status == "POSSIBLE_DUPLICATE") {
+            "This candidate is closed"
+        }
+    }
+
+    private suspend fun requireLedgerCurrency(row: CandidateRow) {
+        require((dao.currentSettings()?.currency ?: "USD") == row.currency) { "Candidate currency differs from ledger currency" }
+    }
+
+    private suspend fun candidateDuplicates(row: CandidateRow): List<CandidateRow> =
+        dao.candidatesMatching(row.id, row.currency, row.amount, row.type, row.merchantKey,
+            row.timestamp - DuplicateWindowMillis, row.timestamp + DuplicateWindowMillis)
+
+    private suspend fun ledgerDuplicates(row: CandidateRow): List<EntryRow> {
+        if ((dao.currentSettings()?.currency ?: "USD") != row.currency) return emptyList()
+        val firstDay = (row.day.toLong() - 1).coerceAtLeast(Int.MIN_VALUE.toLong()).toInt()
+        val lastDay = (row.day.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        return dao.entriesMatching(row.amount, row.type, firstDay, lastDay).filter {
+            normalizeMerchant(it.title).key == row.merchantKey
+        }
+    }
+
+    private companion object {
+        const val DuplicateWindowMillis = 15L * 60 * 1000
+    }
+
 
     suspend fun saveAccount(row: AccountRow) {
         require(row.id.isNotBlank() && row.name.isNotBlank())

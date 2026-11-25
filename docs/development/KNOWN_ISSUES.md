@@ -11,3 +11,7 @@
 - Room input streams may transiently disagree after related rows are updated. Analytics recomputes on subsequent emissions.
 - Forecast timing and reconciliation use approximate recurring schedules. Pending estimates without a Space end date remain visible in lifetime projections.
 - Room encryption remains a commercial-release blocker.
+
+## Alpha 0.3
+
+Live parser compatibility, encrypted storage and migration, device locking, standard Gradle build, lint and phone verification remain open. The sample demonstration uses USD and requires explicit review. Reference-based deduplication for live sources, individual live-source settings and CSV imports remain pending. Real notification testing requires verified encrypted storage.

@@ -70,7 +70,7 @@ internal data class LedgerScreen(
     val spending: SpendingReport,
 )
 
-internal class LedgerViewModel(private val repository: LedgerRepository) : ViewModel() {
+internal class LedgerViewModel(internal val repository: LedgerRepository) : ViewModel() {
     val error = MutableStateFlow<String?>(null)
     val screen = combine(repository.accounts, repository.entries, repository.settings) { accounts, rows, stored ->
         val settings = stored ?: SettingsRow()
@@ -99,6 +99,7 @@ internal class LedgerViewModel(private val repository: LedgerRepository) : ViewM
         viewModelScope.launch {
             try {
                 repository.ensureStarterCategories()
+                repository.expireCandidatesBefore(System.currentTimeMillis() - java.time.Duration.ofDays(30).toMillis())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -174,6 +175,8 @@ internal class LedgerViewModel(private val repository: LedgerRepository) : ViewM
     }
 
 
+    fun automate(action: suspend () -> Unit) = save({}, action)
+
     private fun save(done: () -> Unit, action: suspend () -> Unit) {
         if (saving) return
         saving = true
@@ -192,7 +195,7 @@ internal class LedgerViewModel(private val repository: LedgerRepository) : ViewM
     }
 }
 
-private enum class Tab { Home, Activity, Spaces, Budgets, Insights, Accounts, Categories, Settings }
+private enum class Tab { Home, Activity, Spaces, Budgets, Insights, Accounts, Categories, Settings, Automation }
 
 @Composable
 private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
@@ -202,7 +205,10 @@ private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
     var openAccount by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var openSpace by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var origin by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Tab.Home) }
-    val management = tab in listOf(Tab.Accounts, Tab.Categories, Tab.Settings)
+    var automationSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val candidates by model.repository.candidates.collectAsStateWithLifecycle(initialValue = null)
+    val pendingCount = candidates?.count { it.pending } ?: 0
+    val management = tab in listOf(Tab.Accounts, Tab.Categories, Tab.Settings, Tab.Automation)
     androidx.activity.compose.BackHandler(enabled = tab != Tab.Home) {
         when {
             tab == Tab.Spaces && openSpace != null -> openSpace = null
@@ -289,6 +295,11 @@ private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
                     val currency = data.settings.currency
                     when (tab) {
                         Tab.Home -> {
+                            item {
+                                OutlinedButton(onClick = { origin = Tab.Home; automationSettings = false; tab = Tab.Automation }) {
+                                    Text(if (pendingCount == 0) "Automation inbox" else "Automation inbox · $pendingCount pending")
+                                }
+                            }
                             if (data.balances.isEmpty()) item {
                                 Panel {
                                     Text("Where do you keep your money?", style = MaterialTheme.typography.titleMedium)
@@ -387,7 +398,18 @@ private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
                             AccountsPanel(data, model, openAccount) { openAccount = it }
                         }
                         Tab.Categories -> item { CategoriesPanel(categories, model) }
-                        Tab.Settings -> item { SettingsPanel(data.settings, model) }
+                        Tab.Settings -> {
+                            item { SettingsPanel(data.settings, model) }
+                            item {
+                                OutlinedButton(onClick = { automationSettings = true; tab = Tab.Automation }) {
+                                    Text("Automation settings")
+                                }
+                            }
+                        }
+                        Tab.Automation -> item {
+                            AutomationInbox(model.repository, data, categories, spaces, candidates, automationSettings,
+                                { automationSettings = !automationSettings }, model::automate)
+                        }
                         Tab.Insights -> item {
                             val controls by insights.controls.collectAsStateWithLifecycle()
                             val result by insights.results.collectAsStateWithLifecycle(initialValue = null)

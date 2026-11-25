@@ -13,6 +13,10 @@ cd v2
 
 Gradle writes the debug APK to `v2/app/build/outputs/apk/debug/app-debug.apk`.
 
+### Alpha 0.3 automation
+
+Home → Automation inbox previews synthetic alerts. The sample flow uses USD and explicit review before recording a ledger entry. Live notification collection is disabled pending verified encrypted storage. [Automation workflow](docs/AUTOMATION_ENGINE.md)
+
 ## Original Flutter application
 
 A personal finance tracker built with Flutter. Track daily expenses, set a monthly budget, visualise spending by category, and manage a to-do list that can automatically log expenses when tasks are completed.
