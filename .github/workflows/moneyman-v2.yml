@@ -31,4 +31,4 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Test domain, lint Android, and assemble debug
-        run: ./gradlew --no-daemon :domain:jvmTest :data:jvmTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew --no-daemon :domain:jvmTest :data:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug

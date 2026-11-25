@@ -1,0 +1,9 @@
+# Device-bound ledger key preparation
+
+Alpha 0.3.1 includes an Android Keystore helper for a future encrypted ledger. The current Room builder does not invoke it. The helper compiles against Android SDK 35. Key generation, invalidation, reopening, and recovery still need Android instrumentation on a supported device.
+
+The helper generates a random 32-byte ledger key with `SecureRandom`. A separate non-exportable AES-256 key under the Android Keystore provider wraps it with AES-GCM, a provider-generated 96-bit nonce, and a 128-bit tag. The fixed purpose and version header are authenticated. The wrapped record sits in an atomic file under `noBackupFilesDir`. Neither the clear ledger key nor the wrapping key is written to app preferences or exported.
+
+Initialization and reopening are separate operations. Initialization checks every encrypted ledger path supplied by its caller and rejects the operation if an encrypted main file, SQLite sidecar, wrapped-key artifact, or Keystore alias already exists. A process mutex and file lock serialize key operations. Reopening reads only the existing wrapped record and alias. Missing, damaged, or invalidated key material results in a typed error. There is no automatic key replacement or deletion operation. If interrupted initialization leaves an orphaned alias or sidecar, the helper fails closed. The application still needs a recovery flow for that state.
+
+The caller owns the returned key bytes and must wipe them after the database provider finishes using its copy. JVM and native providers may retain internal copies during an open session. The underlying Android Keystore key may be hardware-backed on compatible devices. This helper does not require hardware backing or bind key use to a biometric event. App lock and authenticated database encryption address separate risks. [Android Keystore](https://developer.android.com/privacy-and-security/keystore)

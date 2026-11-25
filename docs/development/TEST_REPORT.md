@@ -23,3 +23,15 @@ Standard build attempt from `v2/` used `./gradlew --offline :domain:jvmTest :dat
 ### Synthetic performance
 
 On the host JVM, median parser time for 1,000, 10,000, and 100,000 alerts was 2.784 ms, 27.588 ms, and 279.309 ms. The benchmark used prebuilt fixtures, five warmups, and eleven timed batches. SQLite 3.51.1 in-memory indexed lookup medians for the same sizes were 1.34, 1.36, and 1.42 µs for exact event IDs, 3.19, 3.30, and 3.42 µs for candidate matches, and 1.89, 2.40, and 7.89 µs for possible ledger matches. EXPLAIN used the fingerprint, candidate, and ledger match indexes. Measurement excludes Room and Android overhead, peak memory, background battery and UI latency.
+
+## Alpha 0.3.1
+
+- Host Kotlin and JUnit passed 28 domain and 4 backup format tests. Wrong passphrases, authenticated-header and ciphertext changes, version/length violations, truncation and oversized fields were rejected.
+- Standalone Kotlin and fresh generated JVM Room code passed eight tests. The two new export tests used a file-backed ledger. Both budget modes preserved USD 795 of spending with the USD 500 transfer excluded from income and expenses. The additional budget remained USD 2,300 with USD 1,505 left. Allocated mode retained USD 1,500 with USD 705 left. These are export and unchanged-ledger tests.
+- Standalone KSP successfully regenerated the Android Room sources. Outputs matched the previous generation byte-for-byte. Android Kotlin and Compose compilation and D8 packaging passed. SDK verification confirmed signature, alignment, integrity, Alpha 0.3 signing compatibility, and the disabled notification listener. The diagnostic APK reused existing resource and dependency artifacts.
+- Standard `./gradlew --offline --no-daemon :domain:jvmTest :data:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` exited 1 on the sandbox daemon socket with `java.net.SocketException: Operation not permitted`. Current lint and standard APK build remain unverified.
+- No physical-device or encrypted database test ran. See the [phone checklist](ALPHA_031_PHONE_CHECKLIST.md).
+
+### Host backup codec performance
+
+Five paired trials on JDK 17 used approximately 141 bytes per synthetic row. Median encryption and decryption were 115/118 ms at 1,000 rows, 131/129 ms at 10,000, and 293/296 ms at 100,000. The envelope adds 63 bytes. Measurements exclude SQLite snapshots, Android providers, memory profiling, migration, authentication and encrypted reads.

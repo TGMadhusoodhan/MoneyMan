@@ -1,0 +1,32 @@
+# Alpha 0.3.1 security audit
+
+Independent static review of `AppLock.kt`, `BackupCodec.kt`, `BackupController.kt`, `SnapshotFormat.kt`, `VerifyBackup.kt`, `AndroidLedgerKeyStore.kt`, the Android manifest, and their call sites. Reviewed source with `rg` and `cat`. Android authentication, screenshot behavior, provider interoperability, and memory use were outside the evidence available in this review.
+
+## Findings
+
+| Severity | Affected code | Observation | Remediation |
+| --- | --- | --- | --- |
+| High before live restore | `VerifyBackup.kt` | Scratch Room verifies schema, foreign keys, SQLite integrity, and some ledger semantics. Repository constraints on monthly reservations, total Space allocations, purchase linkage, category types, and settings can still be violated. | Keep verification read-only. Reuse application invariant validators in a transactional restore path before allowing a backup to replace or modify live data. |
+| High if claiming snapshot protection | `AppLock.kt`, `MainActivity.kt` | The pause observer emits a lock state. Rendering that state does not provide an Android window capture guarantee. | Apply window-level secure capture policy before rendering data, including controlled dialogs where necessary. Verify recent-task thumbnails, screenshots, and screen recordings on supported Android versions. |
+| Medium | `BackupController.kt` | Export and inspection methods accept passphrases directly. Fresh system authentication is a responsibility of the activity integration. A picker callback can outlive the originating authorization screen. | Authorize at the operation boundary and define when in-flight consent expires. Clear pending actions on cancellation and stale picker results. Test that cancelling or locking does not accidentally continue a new operation. |
+| Medium | `SnapshotFormat.kt`, `BackupController.kt`, `VerifyBackup.kt` | A 32 MiB authenticated payload can coexist with encrypted buffers, decoded row objects, and an entire scratch database. The byte and row caps do not cap aggregate heap consumption. | Verify limits on a low-memory device. Use bounded streaming for parsing and batched validation or lower caps to demonstrated safe values. |
+| Medium | `AndroidLedgerKeyStore.kt`, `AndroidLedger.kt` | The key wrapper is preparatory. The live Room builder still uses bundled SQLite. Disk protection for the database is limited to Android storage and app isolation. A crash after generating an alias but before committing wrapped metadata blocks subsequent initialization by design. | Keep encryption status explicit. Before activating encryption, verify driver, migration, restart, interruption, missing/invalidation behavior, and recovery without replacing an existing ledger or key. |
+| Low | `BackupCodec.kt` | Encryption accepts a one-character passphrase. PBKDF2 raises the cost of guessing, but the portable file remains subject to offline guessing. | Apply strength guidance and reasonable minimum length at export entry, while permitting verification of compatible existing files. |
+
+## Verified source properties
+
+- The portable backup envelope uses AES-GCM with a fresh random salt and nonce, PBKDF2-HMAC-SHA256, a fixed iteration count, and authenticated version and length fields. Plaintext reaches the parser after tag authentication.
+- The backup verifier uses fixed table and column specifications and binds cell values. Verification uses a disposable in-memory database.
+- The source manifest disables platform backup and references cloud and device-transfer exclusions. The notification listener is disabled in the manifest and guarded by the platform binding permission.
+- The app lock starts locked when policy is enabled, keeps its authenticated session in memory, clears pending authentication on screen-off, and delegates credential verification to Android. It controls UI authorization. The ledger key wrapper uses a separate Android Keystore alias.
+
+## Integration follow-up
+
+| ID | Severity | Preconditions and impact | Status |
+|---|---|---|---|
+| MM-031-01 | High for live restore | A structurally valid payload could violate ledger rules and corrupt balances if applied | Remediated for this build by keeping inspection read-only. Added explicit budget, allocation, linked-purchase and settings checks. Full replacement remains blocked. |
+| MM-031-02 | High for capture claims | A stopped activity or transition could leak a snapshot if only Compose visibility were used | Window protection runs before rendering and during pause. API 33+ disables Recents screenshots explicitly. Physical verification pending. |
+| MM-031-03 | Medium | A backup operation could start without fresh device authentication if exposed as an ordinary settings action | UI requires system authentication before opening the backup picker or passphrase prompt. The controller owns encrypted picker state for the current activity. Cancellation and lifecycle behavior remain pending on-device verification. |
+| MM-031-04 | Medium | Large authenticated snapshots can put pressure on the heap due to overlapping buffers and in-memory verification | Envelope, row, and cell limits enforced. Representative low-memory device testing pending. |
+| MM-031-05 | Medium | The active Room database can be read after compromise of app storage | Plaintext status is shown in settings. Encrypted migration and verified Keystore activation remain release blockers. |
+| MM-031-06 | Low | A weak export passphrase is exposed to offline guessing | Export UI requires a repeated passphrase of at least 12 characters. Imported files retain compatibility with their original passphrase. |

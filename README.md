@@ -8,7 +8,7 @@ With JDK 17 and the Android SDK installed, run the following from the repository
 
 ```sh
 cd v2
-./gradlew :domain:jvmTest :data:jvmTest :app:lintDebug :app:assembleDebug
+./gradlew :domain:jvmTest :data:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 Gradle writes the debug APK to `v2/app/build/outputs/apk/debug/app-debug.apk`.
@@ -16,6 +16,10 @@ Gradle writes the debug APK to `v2/app/build/outputs/apk/debug/app-debug.apk`.
 ### Alpha 0.3 automation
 
 Home → Automation inbox previews synthetic alerts. The sample flow uses USD and explicit review before recording a ledger entry. Live notification collection is disabled pending verified encrypted storage. [Automation workflow](docs/AUTOMATION_ENGINE.md)
+
+### Alpha 0.3.1 security
+
+Settings → Security & privacy provides optional Android authentication, capture controls, encrypted export, and backup validation. The currently mounted Room database remains plaintext. Replacement restore is gated pending encrypted migration verification. [Security status](docs/SECURITY.md) · [Phone checklist](docs/development/ALPHA_031_PHONE_CHECKLIST.md)
 
 ## Original Flutter application
 

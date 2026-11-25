@@ -19,3 +19,7 @@ Android build and runtime testing remain pending.
 ## Alpha 0.3
 
 The existing Android implementation was checkpointed at `eed8d66` and automation work proceeded on `feature/moneyman-v2-automation`. The synthetic inbox is wired to the shared ledger. Live notification access stays disabled while encryption remains unverified. [Automation engine](../AUTOMATION_ENGINE.md)
+
+## Alpha 0.3.1
+
+Preserved `f0f9dff` and created `feature/moneyman-v2-security`. Integrated app lock, privacy controls, encrypted portable export and authenticated inspection. The existing SQLite ledger stays in place pending validation of encrypted migration and restore.

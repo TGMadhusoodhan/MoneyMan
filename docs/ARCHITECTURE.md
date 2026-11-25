@@ -13,3 +13,5 @@ Insights subscribes to the existing ledger snapshot and Room planning flows whil
 The reporting calendar converts to local epoch-day boundaries in the user's time zone. Insights refreshes the reporting day when left open across midnight. Independent Room flows can emit transitional snapshots when related tables change. The UI can briefly show unavailable results until those flows converge.
 
 Alpha 0.3 adds a pure Kotlin fixture parser and merchant intelligence, Room candidate storage, and the Compose Automation Inbox. The listener is disabled. Only explicitly approved or linked candidates affect the ledger.
+
+Alpha 0.3.1 keeps app authorization in the Android activity. The data module exports a transactionally consistent logical Room snapshot. The app owns the portable envelope and document-provider workflow. Backup inspection opens an in-memory verifier independent of the active database.

@@ -15,3 +15,10 @@
 ## Alpha 0.3
 
 Live parser compatibility, encrypted storage and migration, device locking, standard Gradle build, lint and phone verification remain open. The sample demonstration uses USD and requires explicit review. Reference-based deduplication for live sources, individual live-source settings and CSV imports remain pending. Real notification testing requires verified encrypted storage.
+
+## Alpha 0.3.1
+
+- Active Room storage is plaintext and the Keystore wrapper is preparatory. No encrypted migration or ledger replacement is available.
+- Android biometric and credential behavior, capture protection, document-provider interoperability and lower-memory devices need testing.
+- Ledger, chart and encryption overhead on real Android devices remains unmeasured.
+- Gradle and current Android lint remain blocked in the execution environment.

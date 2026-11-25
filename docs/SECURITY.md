@@ -17,3 +17,7 @@ The Android builder uses Room KMP with a bundled SQLite driver. The current data
 A migration spike should generate a random database key, wrap it with a non-exportable Android Keystore key, and export a stable SQLite snapshot into a separate encrypted file. Test that Room can reopen it with expected schema identity and version, correct row counts and financial totals, and working transaction and invalidation behavior. Close both files, verify reopening, and switch the live path only after those checks. Test interruption, absent or invalidated keys, and rollback. Preserve the original until successful migration is verified, and never replace a missing key or delete finance data as a fallback. Keystore protects key material. It does not encrypt an existing plaintext SQLite database by itself. [Android Keystore](https://developer.android.com/privacy-and-security/keystore)
 
 Database encryption, biometric or credential locking, and live collection remain unverified and unavailable. Enable live notifications only after device-backed encryption, migration and data retention tests succeed.
+
+## Alpha 0.3.1
+
+Application lock, a privacy cover, secure window controls and portable encrypted backup export are integrated. Backup inspection uses read-only verification against a disposable in-memory database. Ledger encryption and backup replacement remain unavailable. [Threat model](THREAT_MODEL.md) · [Authentication](AUTHENTICATION.md) · [Backup and recovery](BACKUP_RECOVERY.md) · [Independent audit](development/SECURITY_AUDIT.md)

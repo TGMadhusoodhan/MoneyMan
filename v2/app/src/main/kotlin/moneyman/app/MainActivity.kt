@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import moneyman.data.*
 import moneyman.domain.*
+import moneyman.app.security.*
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -48,15 +49,70 @@ class MoneyManApplication : Application() {
 }
 
 class MainActivity : ComponentActivity() {
+    private val privacy by lazy { getSharedPreferences("privacy-policy", MODE_PRIVATE) }
+    private val blockScreenshots = MutableStateFlow(true)
+    private val hidden = MutableStateFlow(false)
+    private lateinit var appLock: AppLock
+    private var foreground = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = get<LedgerRepository>()
-        val model = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = LedgerViewModel(repository) as T
-        })[LedgerViewModel::class.java]
-        val insights = InsightsModel(model, getSharedPreferences("local-insight-decisions", MODE_PRIVATE))
-        setContent { MoneyMan(model, insights) }
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        blockScreenshots.value = privacy.getBoolean("block-screenshots", true)
+        hidden.value = privacy.getBoolean("hide-ledger", false)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        val lock = AppLock(this)
+        appLock = lock
+        val backup = BackupController(this) { get<LedgerDatabase>() }
+        val model by lazy {
+            ViewModelProvider(this, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = LedgerViewModel(get()) as T
+            })[LedgerViewModel::class.java]
+        }
+        val insights by lazy { InsightsModel(model, getSharedPreferences("local-insight-decisions", MODE_PRIVATE)) }
+        setContent {
+            val isLocked by lock.locked.collectAsStateWithLifecycle()
+            val isHidden by hidden.collectAsStateWithLifecycle()
+            val secure by blockScreenshots.collectAsStateWithLifecycle()
+            SideEffect { updateWindowProtection(secure || isLocked || isHidden) }
+            if (isLocked || isHidden) {
+                MaterialTheme(colorScheme = if (isSystemInDarkTheme()) LedgerDark else LedgerLight, typography = LedgerType) {
+                    PrivacyCover(isLocked, lock) { setHidden(false) }
+                }
+            } else {
+                MoneyMan(model, insights, lock, backup, secure, { value ->
+                    val change = {
+                        privacy.edit().putBoolean("block-screenshots", value).apply()
+                        blockScreenshots.value = value
+                    }
+                    if (!value && lock.settings.value.enabled) lock.authorize(change) else change()
+                }, { setHidden(true) })
+            }
+        }
+    }
+
+    override fun onPause() {
+        foreground = false
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        super.onPause()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        foreground = true
+        updateWindowProtection(blockScreenshots.value || hidden.value || appLock.locked.value)
+    }
+
+    private fun setHidden(value: Boolean) {
+        privacy.edit().putBoolean("hide-ledger", value).apply()
+        hidden.value = value
+    }
+
+    private fun updateWindowProtection(secure: Boolean) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if (secure) window.addFlags(flag)
+        else if (foreground) window.clearFlags(flag)
     }
 }
 
@@ -195,10 +251,13 @@ internal class LedgerViewModel(internal val repository: LedgerRepository) : View
     }
 }
 
-private enum class Tab { Home, Activity, Spaces, Budgets, Insights, Accounts, Categories, Settings, Automation }
+private enum class Tab { Home, Activity, Spaces, Budgets, Insights, Accounts, Categories, Settings, Automation, Security }
 
 @Composable
-private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
+private fun MoneyMan(
+    model: LedgerViewModel, insights: InsightsModel, lock: AppLock, backup: BackupController,
+    blockScreenshots: Boolean, changeScreenshots: (Boolean) -> Unit, hideLedger: () -> Unit,
+) {
     val screen by model.screen.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Tab.Home) }
@@ -208,11 +267,12 @@ private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
     var automationSettings by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val candidates by model.repository.candidates.collectAsStateWithLifecycle(initialValue = null)
     val pendingCount = candidates?.count { it.pending } ?: 0
-    val management = tab in listOf(Tab.Accounts, Tab.Categories, Tab.Settings, Tab.Automation)
+    val management = tab in listOf(Tab.Accounts, Tab.Categories, Tab.Settings, Tab.Automation, Tab.Security)
     androidx.activity.compose.BackHandler(enabled = tab != Tab.Home) {
         when {
             tab == Tab.Spaces && openSpace != null -> openSpace = null
             tab == Tab.Accounts && openAccount != null -> openAccount = null
+            tab == Tab.Security -> tab = Tab.Settings
             else -> tab = if (management) origin else Tab.Home
         }
     }
@@ -276,7 +336,7 @@ private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         if (management) TextButton(onClick = {
-                            if (tab == Tab.Accounts && openAccount != null) openAccount = null else tab = origin
+                            if (tab == Tab.Accounts && openAccount != null) openAccount = null else tab = if (tab == Tab.Security) Tab.Settings else origin
                         }) { Text("Back") }
                         Text(if (tab == Tab.Home) "MoneyMan" else tab.name, style = MaterialTheme.typography.headlineLarge)
                         Box {
@@ -401,11 +461,15 @@ private fun MoneyMan(model: LedgerViewModel, insights: InsightsModel) {
                         Tab.Settings -> {
                             item { SettingsPanel(data.settings, model) }
                             item {
+                                OutlinedButton(onClick = { tab = Tab.Security }) { Text("Security & privacy") }
+                            }
+                            item {
                                 OutlinedButton(onClick = { automationSettings = true; tab = Tab.Automation }) {
                                     Text("Automation settings")
                                 }
                             }
                         }
+                        Tab.Security -> item { SecurityScreen(lock, backup, blockScreenshots, changeScreenshots, hideLedger) }
                         Tab.Automation -> item {
                             AutomationInbox(model.repository, data, categories, spaces, candidates, automationSettings,
                                 { automationSettings = !automationSettings }, model::automate)

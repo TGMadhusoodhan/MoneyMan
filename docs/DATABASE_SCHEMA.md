@@ -9,3 +9,5 @@ Purchase completion, allocation validation and opening-balance uniqueness checks
 ## Version 2
 
 The additive Room 1 → 2 migration creates `automation_candidates`, `automation_merchant_rules`, and `automation_account_mappings` and indexes ledger matches by amount, type and day. The candidate fingerprint is unique. Ledger links are foreign keys with set-null deletion. Category and account rules use foreign keys. Approvals and optional remembered categories are written atomically. Schema exports are in `v2/data/schemas`.
+
+The Alpha 0.3.1 snapshot reads all 11 tables under one Room read transaction. The Room schema remains at version 2. Inspection validates a decoded payload against a disposable in-memory Room schema before reporting a preview.
