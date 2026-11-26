@@ -166,7 +166,7 @@ interface LedgerDao {
             SUM(CASE WHEN status IN ('REJECTED', 'EXPIRED') THEN 1 ELSE 0 END) AS closedCount,
             MIN(day) AS firstDay, MAX(day) AS lastDay
         FROM automation_candidates WHERE source = 'statement:csv'
-        GROUP BY parser ORDER BY MAX(rowid) DESC LIMIT 20
+        GROUP BY parser ORDER BY MAX(timestamp) DESC, parser DESC LIMIT 20
     """)
     fun statementHistory(): Flow<List<StatementImportSummary>>
 

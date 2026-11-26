@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val probeSqlCipherVersion = providers.gradleProperty("probeSqlCipherVersion").orElse(libs.versions.sqlcipher.probe)
+val probeSqliteVersion = providers.gradleProperty("probeSqliteVersion").orElse(libs.versions.sqlite.probe)
+
 kotlin {
     jvmToolchain(17)
     jvm()
@@ -24,6 +27,12 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.coroutines.test)
         }
+        androidInstrumentedTest.dependencies {
+            implementation(libs.junit)
+            implementation(libs.androidx.test.runner)
+            implementation("net.zetetic:sqlcipher-android:${probeSqlCipherVersion.get()}")
+            implementation("androidx.sqlite:sqlite:${probeSqliteVersion.get()}")
+        }
         jvmTest.dependencies {
             implementation(libs.junit)
         }
@@ -35,7 +44,10 @@ android {
     compileSdk = 35
     defaultConfig {
         minSdk = 23
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["probeCipherVersion"] = probeSqlCipherVersion.get()
     }
+    sourceSets.getByName("androidTest").assets.srcDir("src/jvmTest/resources")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -29,3 +29,7 @@ Live parser compatibility, encrypted storage and migration, device locking, stan
 - Live notification collection and permission requests remain disabled. Real parser compatibility is unknown.
 - CSV supports explicit date, amount and direction mappings. Transfer pairing across two accounts and full pending-to-settled lifecycle are not automated. Known ambiguous rows need separate review.
 - Standard Gradle and current Android lint remain blocked. Try provider interoperability, statement splits, lock and resume, and the complete UI flow on a phone.
+
+## Alpha 0.3.2.1
+
+The isolated cipher and Keystore tests await a connected Android device and dependency resolution. The app still opens its original app-private Room ledger. Crash-safe encrypted migration and live backup replacement require native verification and a production staging adapter. Standard Gradle and current lint remain blocked here. [Migration and build gates](ALPHA_0321_BLOCKERS.md)

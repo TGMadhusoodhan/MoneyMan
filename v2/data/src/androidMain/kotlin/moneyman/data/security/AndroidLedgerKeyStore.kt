@@ -29,17 +29,21 @@ class LedgerKeyException(val reason: LedgerKeyFailure) : IllegalStateException(r
 /**
  * Prepares a device-bound key for a future verified encrypted ledger.
  *
- * The caller owns any returned bytes and must wipe them after the database open.
+ * The caller owns any returned bytes and must wipe them when the last consumer releases them.
+ * A lazily opening database factory may need the key until close.
  * Call on a background thread. A failed setup requires explicit recovery.
  */
-class AndroidLedgerKeyStore(context: Context) {
-    private val directory = File(context.applicationContext.noBackupFilesDir, "ledger-key-v1")
+class AndroidLedgerKeyStore internal constructor(private val directory: File, private val keyAlias: String) {
+    constructor(context: Context) : this(
+        File(context.applicationContext.noBackupFilesDir, "ledger-key-v1"),
+        KEY_ALIAS,
+    )
     private val metadata = AtomicFile(File(directory, "wrapped-key"))
     private val lockFile = File(directory, "operation.lock")
 
     fun openExisting(): ByteArray = guarded {
         val record = readRecord()
-        val key = keystore().getKey(KEY_ALIAS, null) as? SecretKey
+        val key = keystore().getKey(keyAlias, null) as? SecretKey
             ?: fail(LedgerKeyFailure.MISSING_DEVICE_KEY)
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, record, HEADER.size, NONCE_BYTES))
@@ -63,14 +67,14 @@ class AndroidLedgerKeyStore(context: Context) {
     fun initializeNew(encryptedLedgerPaths: List<File>): ByteArray = guarded {
         require(encryptedLedgerPaths.isNotEmpty())
         val store = keystore()
-        if (store.containsAlias(KEY_ALIAS) || metadataFiles().any(File::exists) ||
+        if (store.containsAlias(keyAlias) || metadataFiles().any(File::exists) ||
             encryptedLedgerPaths.any { path -> ledgerFiles(path).any(File::exists) }
         ) {
             fail(LedgerKeyFailure.EXISTING_KEY_OR_LEDGER)
         }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
         generator.init(
-            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

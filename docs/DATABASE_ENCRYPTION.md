@@ -22,3 +22,5 @@ Verify an isolated encrypted file on Android before integrating any ledger migra
 ## Alpha 0.3.1b compatibility recheck
 
 The independent recheck found no cached SQLCipher Android artifact. Maven Central remained inaccessible by DNS, and the session cannot open an Android Debug Bridge server socket or access a USB Android device. Room 2 compatibility mode and the vendor factory are documented, but the selected AAR, native ABI, pinned Room and SQLite combination, and actual device migration remain unverified. The existing app-private ledger is preserved with its existing storage path. Encrypted activation and full-ledger replacement remain blocked.
+
+Alpha 0.3.2.1 adds a runnable compatibility matrix and isolated tests instead of switching the live database builder. [Test instructions and blocker outcomes](development/ALPHA_0321_BLOCKERS.md)

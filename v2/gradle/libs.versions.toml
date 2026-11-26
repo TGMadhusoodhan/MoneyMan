@@ -10,6 +10,9 @@ activity = "1.10.1"
 lifecycle = "2.8.7"
 koin = "4.1.1"
 junit = "4.13.2"
+sqlcipher-probe = "4.20.0"
+sqlite-probe = "2.7.0"
+androidx-test-runner = "1.6.2"
 
 [libraries]
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
@@ -23,6 +26,8 @@ lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx
 koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-androidx-compose", version.ref = "koin" }
 junit = { module = "junit:junit", version.ref = "junit" }
+
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
 
 [plugins]
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

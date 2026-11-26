@@ -25,6 +25,10 @@ Settings → Security & privacy provides optional Android authentication, captur
 
 Automation inbox → Import statement lets you preview local CSV and TSV files, reuse column mappings, and explicitly stage candidates for review. Live notification collection remains disabled. [Statement import](docs/STATEMENT_IMPORT.md)
 
+### Alpha 0.3.2.1 blocker resolution
+
+The branch adds an isolated Android encryption and Keystore probe, host migration tests, and full logical backup staging tests. Live ledger encryption remains gated on device verification. [Run the compatibility probe](docs/development/ALPHA_0321_BLOCKERS.md)
+
 ## Original Flutter application
 
 A personal finance tracker built with Flutter. Track daily expenses, set a monthly budget, visualise spending by category, and manage a to-do list that can automatically log expenses when tasks are completed.

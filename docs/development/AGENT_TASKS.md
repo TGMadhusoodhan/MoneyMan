@@ -32,3 +32,13 @@
 | Room | Added batch staging, possible matches and atomic bulk review with no schema bump. Verified fresh Android/JVM KSP and acceptance tests |
 | Security review | Flagged stale previews, corrected bank references, account-scope linking and transfer ambiguity. Lead integrated guardrails and added regressions |
 | Lead | Checkpointed security compatibility review, implemented the document picker and preview, coordinated repository changes, built the diagnostic APK and ran final verification |
+
+## Alpha 0.3.2.1
+
+| Work package | Evidence |
+|---|---|
+| Build | Independently inspected Gradle, API 35 alternatives, artifact alignment and reproducible host commands. |
+| SQLCipher | Wrote Android Room instrumentation for encrypted reopen, WAL, migrations, transactional rollback and plaintext rejection. Cached source shape check used stubs. |
+| Migration | Implemented durable host protocol and six tests, including interrupted file-backed marker replacement. |
+| Restore | Implemented isolated staging and three file-backed Room tests, including both budget modes and replay prevention. |
+| Security and QA | Independently reviewed the staging boundary, validation, key ownership and encrypted-open gate. Lead applied guardrails and reran all host tests. |

@@ -10,6 +10,11 @@ on:
       - 'v2/**'
       - '.github/workflows/moneyman-v2.yml'
   workflow_dispatch:
+    inputs:
+      compile_encryption_probe:
+        description: Compile the isolated API 35 SQLCipher candidate
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,3 +37,6 @@ jobs:
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Test domain, lint Android, and assemble debug
         run: ./gradlew --no-daemon :domain:jvmTest :data:jvmTest :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Compile the isolated encryption tests
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.compile_encryption_probe }}
+        run: ./gradlew --no-daemon :data:assembleDebugAndroidTest -PprobeSqlCipherVersion=4.17.0 -PprobeSqliteVersion=2.6.2

@@ -36,3 +36,12 @@ Independent static review of `AppLock.kt`, `BackupCodec.kt`, `BackupController.k
 An independent reviewer found that delayed previews could use a newer account selection, a stored bank reference did not participate in matching, and CSV transfers or reversals could inflate cash flow if treated as ordinary income and expenses. The importer now binds preview results to the chosen file, delimiter, account, currency and mapping. Room checks reference conflicts inside its writer transaction and limits statement links to the selected statement account. The parser excludes known transfer, repayment, reversal and pending labels and supports an explicit settled-status column. Ambiguous bank descriptions still require human review. Device and overlapping real-export tests remain pending.
 
 The listener remains disabled and unbinds without retrieving notification contents. Raw statements remain in controller memory until the file is closed or the activity is destroyed. A generation check prevents a cleared read from publishing late results.
+
+## Alpha 0.3.2.1 independent review
+
+- **MM-0321-01 · High before active restore.** The previously public snapshot writer could accept an empty live Room instance. It is now internal and the Android call path supplies only a disposable in-memory instance. The host populated-destination regression passed.
+- **MM-0321-02 · High before active restore.** Additional account, category, title, timestamp, budget overflow and automation constraints were missing. Staging now rejects those inputs inside the copy transaction. Terminal candidates may have a null entry link after ordinary ledger deletion.
+- **MM-0321-03 · High before any live switch.** The verified marker is insufficient to prove current file or key availability. A future opener must reauthenticate the target and fail closed if it cannot reopen. No production selector is wired.
+- **MM-0321-04 · Medium.** The key wrapper returns a caller-owned array that a lazy SQLCipher factory may retain. Its lifecycle documentation now requires clearing after the last consumer releases it. Actual Android key and factory ownership still require the test run.
+
+The independent source review located no path from live notification handling to a parser. The key fixture uses an isolated alias and directory. SQLCipher belongs only to the instrumentation configuration. The device and native activation gate remains open.

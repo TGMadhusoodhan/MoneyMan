@@ -27,3 +27,7 @@ Preserved `f0f9dff` and created `feature/moneyman-v2-security`. Integrated app l
 ## Alpha 0.3.2
 
 Alpha 0.3.1 phone testing was user-reported. The encrypted storage activation remains blocked after an independent recheck. CSV import, reusable mappings, statement history, bulk review and synthetic wallet and statement reconciliation are implemented on the imports branch. [Statement import](../STATEMENT_IMPORT.md)
+
+## Alpha 0.3.2.1
+
+Preserved `9162668` and created `feature/moneyman-v2-blocker-resolution`. The milestone freezes features. Native encryption experiments, a durable migration protocol, and full logical backup staging are checked in. Live encrypted migration and restore remain gated on the Android experiment.
