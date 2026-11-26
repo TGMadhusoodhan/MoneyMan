@@ -1,0 +1,11 @@
+# CSV and TSV statement import
+
+Open **Automation inbox → Import statement** and choose a local UTF-8 file. Select a ledger account and map the columns from the header. Supported date patterns are year-month-day, month/day/year, and day/month/year. A statement can use one signed amount column or separate debit and credit columns. Select the decimal separator and sign convention explicitly. Money is parsed exactly in ledger minor units. Numeric grouping separators and currency conversion are unsupported.
+
+An optional currency column checks each row against the ledger currency. When that column is absent, the import uses the ledger currency. An optional status column accepts only explicitly settled values. Descriptions that explicitly identify pending authorizations, reversals, internal transfers, or credit-card repayments are excluded for manual review. Generic exports can omit this information. Verify transaction direction before approving.
+
+Preview shows valid rows and row-level errors. Skipping failed rows requires an explicit choice. Staging commits candidates atomically. It does not write ledger entries. Reusable mappings are stored in app-private preferences keyed by a hash of the header and delimiter. Raw file contents live in memory while the file is open. The file limit is 2 MB and 10,000 data rows.
+
+A bank reference is hashed and scoped to its account; changed details for the same reference block posting. Without a reference the exact file and row identify a replay. Another export can represent overlapping transactions, so date, merchant, amount and ledger matching still require review. Date-based matches use a one-day tolerance because many statements lack time of day. The app does not merge uncertain matches.
+
+The inbox offers per-row review, linking, rejection and explicit bulk approval for selected statement candidates. Room rechecks each match in one writer transaction before posting any selected entries. If one selection is unsafe, the entire bulk approval rolls back. Recent import history shows the dates represented and candidate outcomes for up to 20 batches. File names and raw bank references are excluded from history. Schema version 2 stays in place.

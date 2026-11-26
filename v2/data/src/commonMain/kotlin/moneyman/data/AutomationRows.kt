@@ -49,7 +49,19 @@ data class CandidateApproval(
     val reviewedPendingMatches: Boolean = false,
 )
 
-data class DuplicateMatches(val candidateIds: List<String>, val entries: List<EntryRow>)
+data class DuplicateMatches(val candidateIds: List<String>, val entries: List<EntryRow>, val referenceConflict: Boolean = false)
+
+const val STATEMENT_SOURCE = "statement:csv"
+
+data class StatementImportSummary(
+    val batch: String,
+    val stagedCount: Int,
+    val pendingCount: Int,
+    val confirmedCount: Int,
+    val closedCount: Int,
+    val firstDay: Int,
+    val lastDay: Int,
+)
 
 @Entity(
     tableName = "automation_merchant_rules",

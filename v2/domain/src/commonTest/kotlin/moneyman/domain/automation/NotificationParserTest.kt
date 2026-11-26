@@ -67,6 +67,66 @@ class NotificationParserTest {
         assertEquals(ExtractionResult.Rejected(RejectionReason.UNSUPPORTED_SOURCE), parseNotification(unknown, setOf(unknown.source), "USD"))
     }
 
+    @Test
+    fun walletProfilesSeparateSettledPurchasesAndRefundsFromOtherStatuses() {
+        val googlePurchase = "Google Wallet fixture · Purchase settled: USD 25.00 at Merchant | ref GW123"
+        val google = assertIs<ExtractionResult.Parsed>(parse(googlePurchase, SYNTHETIC_GOOGLE_WALLET))
+        assertEquals(EntryType.EXPENSE, google.type)
+        assertEquals(2_500L, google.amount)
+        assertEquals("GW123", google.reference)
+        assertEquals("google-wallet-purchase-fixture-v1", google.parserId)
+        assertEquals(ExtractionResult.Rejected(RejectionReason.UNSUPPORTED_FORMAT), parse(googlePurchase, SYNTHETIC_SAMSUNG_WALLET))
+
+        val samsung = assertIs<ExtractionResult.Parsed>(
+            parse("Samsung Wallet fixture · Card refund posted: USD 25.00 from Merchant", SYNTHETIC_SAMSUNG_WALLET),
+        )
+        assertEquals(EntryType.INCOME, samsung.type)
+        assertEquals("samsung-wallet-refund-fixture-v1", samsung.parserId)
+
+        val samsungPurchase = assertIs<ExtractionResult.Parsed>(
+            parse("Samsung Wallet fixture · Card purchase posted: USD 25.00 at Merchant", SYNTHETIC_SAMSUNG_WALLET),
+        )
+        assertEquals(EntryType.EXPENSE, samsungPurchase.type)
+        val googleRefund = assertIs<ExtractionResult.Parsed>(
+            parse("Google Wallet fixture · Refund settled: USD 25.00 from Merchant", SYNTHETIC_GOOGLE_WALLET),
+        )
+        assertEquals(EntryType.INCOME, googleRefund.type)
+        assertEquals(2_500L, googleRefund.amount)
+
+        assertEquals(
+            ExtractionResult.Rejected(RejectionReason.PENDING),
+            parse(googlePurchase.replace("settled", "pending"), SYNTHETIC_GOOGLE_WALLET),
+        )
+        assertEquals(
+            ExtractionResult.Rejected(RejectionReason.NON_TRANSACTION),
+            parse("Samsung Wallet fixture · Card purchase reversed: USD 25.00 at Merchant", SYNTHETIC_SAMSUNG_WALLET),
+        )
+    }
+
+    @Test
+    fun accountTransfersAndCardRepaymentsRequireManualEntry() {
+        assertRejection(RejectionReason.TRANSFER_REQUIRES_MANUAL_ENTRY, "Account transfer posted: USD 25.00")
+        assertRejection(RejectionReason.TRANSFER_REQUIRES_MANUAL_ENTRY, "Credit card repayment completed: USD 25.00")
+        assertEquals(
+            ExtractionResult.Rejected(RejectionReason.TRANSFER_REQUIRES_MANUAL_ENTRY),
+            parse("Payment completed: $25.00 to Credit card repayment", SYNTHETIC_WALLET),
+        )
+        assertEquals(
+            ExtractionResult.Rejected(RejectionReason.PENDING),
+            parse("Google Wallet fixture · Account transfer pending: USD 25.00", SYNTHETIC_GOOGLE_WALLET),
+        )
+    }
+
+    @Test
+    fun actualWalletPackageIdentifiersStayUnsupported() {
+        for ((source, text) in listOf(
+            "com.google.android.apps.walletnfcrel" to "Google Wallet fixture · Purchase settled: USD 25.00 at Merchant",
+            "com.samsung.android.spay" to "Samsung Wallet fixture · Card purchase posted: USD 25.00 at Merchant",
+        )) {
+            assertEquals(ExtractionResult.Rejected(RejectionReason.UNSUPPORTED_SOURCE), parse(text, source))
+        }
+    }
+
     private fun assertRejection(reason: RejectionReason, text: String) {
         assertEquals(ExtractionResult.Rejected(reason), parse(text))
     }

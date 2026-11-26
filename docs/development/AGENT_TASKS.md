@@ -20,3 +20,15 @@
 | Build agent | Attempted standard Gradle tasks and produced the resource-compatible diagnostic manifest. Gradle was blocked at its daemon socket. |
 | Security agent | Independently inspected crypto, recovery, Android exposure and lifecycle, and documented findings. |
 | QA agent | Authored host backup tests and file-backed Room export regression. Tested hostile backups, export limits and prior Room behavior. |
+
+## Resume and Alpha 0.3.2
+
+| Lane | Result |
+|---|---|
+| Build | Reproduced host sandbox IP-socket restriction and verified signing on the Alpha 0.3.1 artifact |
+| Encryption | Independently checked the official Room and SQLCipher compatibility route and found no downloaded dependency or accessible Android runtime |
+| CSV parser | Implemented bounded parsing, configurable formats and host regressions |
+| Wallet fixtures | Implemented separate synthetic wallet grammars, transfer exclusion and parser regressions |
+| Room | Added batch staging, possible matches and atomic bulk review with no schema bump. Verified fresh Android/JVM KSP and acceptance tests |
+| Security review | Flagged stale previews, corrected bank references, account-scope linking and transfer ambiguity. Lead integrated guardrails and added regressions |
+| Lead | Checkpointed security compatibility review, implemented the document picker and preview, coordinated repository changes, built the diagnostic APK and ran final verification |

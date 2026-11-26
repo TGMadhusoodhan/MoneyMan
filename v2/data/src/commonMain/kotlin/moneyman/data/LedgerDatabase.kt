@@ -133,11 +133,43 @@ interface LedgerDao {
     @Query("""
         SELECT * FROM automation_candidates WHERE id != :id AND currency = :currency AND amount = :amount
         AND type = :type AND merchantKey = :merchantKey AND timestamp BETWEEN :from AND :to
+        AND source != 'statement:csv'
         AND status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE', 'CONFIRMED', 'LINKED')
         ORDER BY timestamp DESC
     """)
     suspend fun candidatesMatching(id: String, currency: String, amount: Long, type: String,
                                    merchantKey: String, from: Long, to: Long): List<CandidateRow>
+
+    @Query("""
+        SELECT * FROM automation_candidates WHERE id != :id AND currency = :currency AND amount = :amount
+        AND type = :type AND merchantKey = :merchantKey AND day BETWEEN :firstDay AND :lastDay
+        AND (:fromStatement OR source = 'statement:csv')
+        AND status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE', 'CONFIRMED', 'LINKED')
+        ORDER BY day DESC, id
+    """)
+    suspend fun statementDateMatches(id: String, currency: String, amount: Long, type: String,
+                                     merchantKey: String, firstDay: Int, lastDay: Int,
+                                     fromStatement: Boolean): List<CandidateRow>
+
+    @Query("""
+        SELECT * FROM automation_candidates WHERE id != :id AND source = 'statement:csv'
+        AND currency = :currency AND accountHint = :account AND referenceHash = :reference
+        AND status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE', 'CONFIRMED', 'LINKED')
+        ORDER BY day DESC, id LIMIT 100
+    """)
+    suspend fun statementReferenceMatches(id: String, currency: String, account: String, reference: String): List<CandidateRow>
+
+    @Query("""
+        SELECT parser AS batch, COUNT(*) AS stagedCount,
+            SUM(CASE WHEN status IN ('NEEDS_REVIEW', 'POSSIBLE_DUPLICATE') THEN 1 ELSE 0 END) AS pendingCount,
+            SUM(CASE WHEN status IN ('CONFIRMED', 'LINKED') THEN 1 ELSE 0 END) AS confirmedCount,
+            SUM(CASE WHEN status IN ('REJECTED', 'EXPIRED') THEN 1 ELSE 0 END) AS closedCount,
+            MIN(day) AS firstDay, MAX(day) AS lastDay
+        FROM automation_candidates WHERE source = 'statement:csv'
+        GROUP BY parser ORDER BY MAX(rowid) DESC LIMIT 20
+    """)
+    fun statementHistory(): Flow<List<StatementImportSummary>>
+
     @Query("""
         SELECT * FROM ledger WHERE amount = :amount AND type = :type AND day BETWEEN :firstDay AND :lastDay
         ORDER BY day DESC, createdAt DESC

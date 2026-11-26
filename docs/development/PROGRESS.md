@@ -23,3 +23,7 @@ The existing Android implementation was checkpointed at `eed8d66` and automation
 ## Alpha 0.3.1
 
 Preserved `f0f9dff` and created `feature/moneyman-v2-security`. Integrated app lock, privacy controls, encrypted portable export and authenticated inspection. The existing SQLite ledger stays in place pending validation of encrypted migration and restore.
+
+## Alpha 0.3.2
+
+Alpha 0.3.1 phone testing was user-reported. The encrypted storage activation remains blocked after an independent recheck. CSV import, reusable mappings, statement history, bulk review and synthetic wallet and statement reconciliation are implemented on the imports branch. [Statement import](../STATEMENT_IMPORT.md)

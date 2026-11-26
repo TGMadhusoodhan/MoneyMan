@@ -21,6 +21,10 @@ Home → Automation inbox previews synthetic alerts. The sample flow uses USD an
 
 Settings → Security & privacy provides optional Android authentication, capture controls, encrypted export, and backup validation. The currently mounted Room database remains plaintext. Replacement restore is gated pending encrypted migration verification. [Security status](docs/SECURITY.md) · [Phone checklist](docs/development/ALPHA_031_PHONE_CHECKLIST.md)
 
+### Alpha 0.3.2 statements
+
+Automation inbox → Import statement lets you preview local CSV and TSV files, reuse column mappings, and explicitly stage candidates for review. Live notification collection remains disabled. [Statement import](docs/STATEMENT_IMPORT.md)
+
 ## Original Flutter application
 
 A personal finance tracker built with Flutter. Track daily expenses, set a monthly budget, visualise spending by category, and manage a to-do list that can automatically log expenses when tasks are completed.

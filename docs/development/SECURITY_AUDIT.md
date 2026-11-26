@@ -30,3 +30,9 @@ Independent static review of `AppLock.kt`, `BackupCodec.kt`, `BackupController.k
 | MM-031-04 | Medium | Large authenticated snapshots can put pressure on the heap due to overlapping buffers and in-memory verification | Envelope, row, and cell limits enforced. Representative low-memory device testing pending. |
 | MM-031-05 | Medium | The active Room database can be read after compromise of app storage | Plaintext status is shown in settings. Encrypted migration and verified Keystore activation remain release blockers. |
 | MM-031-06 | Low | A weak export passphrase is exposed to offline guessing | Export UI requires a repeated passphrase of at least 12 characters. Imported files retain compatibility with their original passphrase. |
+
+## Alpha 0.3.2 import review
+
+An independent reviewer found that delayed previews could use a newer account selection, a stored bank reference did not participate in matching, and CSV transfers or reversals could inflate cash flow if treated as ordinary income and expenses. The importer now binds preview results to the chosen file, delimiter, account, currency and mapping. Room checks reference conflicts inside its writer transaction and limits statement links to the selected statement account. The parser excludes known transfer, repayment, reversal and pending labels and supports an explicit settled-status column. Ambiguous bank descriptions still require human review. Device and overlapping real-export tests remain pending.
+
+The listener remains disabled and unbinds without retrieving notification contents. Raw statements remain in controller memory until the file is closed or the activity is destroyed. A generation check prevents a cleared read from publishing late results.

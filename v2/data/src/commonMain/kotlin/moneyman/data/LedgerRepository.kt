@@ -20,8 +20,26 @@ class LedgerRepository(private val database: LedgerDatabase) {
     val candidates = dao.candidates()
     val merchantRules = dao.merchantRules()
     val accountMappings = dao.accountMappings()
+    val statementHistory = dao.statementHistory()
 
     suspend fun ingest(row: CandidateRow): String = write {
+        require(row.source != STATEMENT_SOURCE) { "Stage statements through the statement importer" }
+        insertCandidate(row).first
+    }
+
+    suspend fun ingestStatement(rows: List<CandidateRow>): Int = write {
+        require(rows.size <= 10_000) { "A statement may contain at most 10,000 candidates" }
+        if (rows.isEmpty()) return@write 0
+        val batch = rows.first().parser
+        require(batch.matches(Regex("csv-v1:[a-f0-9]{64}"))) { "Invalid CSV batch marker" }
+        val currency = dao.currentSettings()?.currency ?: "USD"
+        require(rows.all { it.source == STATEMENT_SOURCE && it.parser == batch && it.currency == currency }) {
+            "Statement rows must use one batch and the ledger currency"
+        }
+        rows.count { insertCandidate(it).second }
+    }
+
+    private suspend fun insertCandidate(row: CandidateRow): Pair<String, Boolean> {
         require(row.entryId == null && row.status == "NEEDS_REVIEW")
         require(row.id.length in 1..128 && row.fingerprint.matches(Regex("[a-f0-9]{64}")))
         require(row.referenceHash == null || row.referenceHash.matches(Regex("[a-f0-9]{64}")))
@@ -30,24 +48,59 @@ class LedgerRepository(private val database: LedgerDatabase) {
         require(row.currency.matches(Regex("[A-Z]{3}")) && row.amount > 0)
         require(row.type == "EXPENSE" || row.type == "INCOME")
         require(row.timestamp in 0..Long.MAX_VALUE - DuplicateWindowMillis)
-        dao.candidateByFingerprint(row.fingerprint)?.let { return@write it.id }
+        dao.candidateByFingerprint(row.fingerprint)?.let { return it.id to false }
         val possible = candidateDuplicates(row).isNotEmpty() || ledgerDuplicates(row).isNotEmpty()
         dao.insertCandidate(row.copy(status = if (possible) "POSSIBLE_DUPLICATE" else "NEEDS_REVIEW"))
-        row.id
+        return row.id to true
     }
 
     suspend fun duplicateMatches(candidateId: String): DuplicateMatches = write {
         val row = requireNotNull(dao.candidate(candidateId))
-        DuplicateMatches(candidateDuplicates(row).map { it.id }, ledgerDuplicates(row))
+        val candidates = candidateDuplicates(row)
+        val linked = candidates.mapNotNull { candidate ->
+            candidate.entryId?.let { dao.entry(it) }?.takeIf { it.amount == row.amount && it.type == row.type }
+        }
+        val entries = (linked + ledgerDuplicates(row)).distinctBy { it.id }.filter {
+            row.source != STATEMENT_SOURCE || it.account == row.accountHint
+        }
+        val referenceConflict = row.source == STATEMENT_SOURCE && row.referenceHash != null &&
+            candidates.any { it.referenceHash == row.referenceHash && it.accountHint == row.accountHint &&
+                (it.amount != row.amount || it.type != row.type || it.day != row.day) }
+        DuplicateMatches(candidates.map { it.id }, entries, referenceConflict)
     }
 
     suspend fun approveCandidate(id: String, update: CandidateApproval): String = write {
-        val candidate = requireNotNull(dao.candidate(id))
-        candidate.entryId?.let { return@write it }
+        postCandidate(requireNotNull(dao.candidate(id)), update)
+    }
+
+    suspend fun approveStatementBulk(ids: List<String>): Int = write {
+        require(ids.size in 1..100 && ids.distinct().size == ids.size) {
+            "Select up to 100 different statement candidates"
+        }
+        var posted = 0
+        for (id in ids) {
+            val candidate = requireNotNull(dao.candidate(id))
+            require(candidate.source == STATEMENT_SOURCE) { "Bulk review is only available for CSV statements" }
+            if (candidate.status == "CONFIRMED" && candidate.entryId != null) continue
+            requireReviewable(candidate)
+            val account = requireNotNull(candidate.accountHint) { "Select an account for each candidate first" }
+            postCandidate(candidate, CandidateApproval(candidate.merchant, account, candidate.categoryHint))
+            posted++
+        }
+        posted
+    }
+
+    private suspend fun postCandidate(candidate: CandidateRow, update: CandidateApproval): String {
+        candidate.entryId?.let { return it }
+        val id = candidate.id
         requireReviewable(candidate)
         requireLedgerCurrency(candidate)
+        val matches = candidateDuplicates(candidate)
+        require(candidate.source != STATEMENT_SOURCE || candidate.referenceHash == null || matches.none {
+            it.accountHint == candidate.accountHint && it.referenceHash == candidate.referenceHash &&
+                (it.amount != candidate.amount || it.type != candidate.type || it.day != candidate.day)
+        }) { "Statement reference has conflicting details" }
         if (!update.resolveDuplicate) {
-            val matches = candidateDuplicates(candidate)
             require(matches.none { it.entryId != null } && ledgerDuplicates(candidate).isEmpty()) {
                 "Link the matching recorded transaction or explicitly confirm a different purchase"
             }
@@ -74,7 +127,7 @@ class LedgerRepository(private val database: LedgerDatabase) {
             dao.saveMerchantRule(MerchantRuleRow(candidate.merchantKey, candidate.type, category, entry.title))
         }
         dao.updateCandidate(candidate.copy(status = "CONFIRMED", entryId = entry.id))
-        entry.id
+        return entry.id
     }
 
     suspend fun linkCandidate(id: String, entryId: String): String = write {
@@ -88,6 +141,9 @@ class LedgerRepository(private val database: LedgerDatabase) {
         val entry = requireNotNull(dao.entry(entryId))
         require(entry.amount == candidate.amount && entry.type == candidate.type) {
             "The linked transaction must match the detected amount and type"
+        }
+        require(candidate.source != STATEMENT_SOURCE || candidate.accountHint == entry.account) {
+            "A statement row must link to a transaction on the selected statement account"
         }
         dao.updateCandidate(candidate.copy(status = "LINKED", entryId = entry.id))
         entry.id
@@ -135,18 +191,32 @@ class LedgerRepository(private val database: LedgerDatabase) {
         require((dao.currentSettings()?.currency ?: "USD") == row.currency) { "Candidate currency differs from ledger currency" }
     }
 
-    private suspend fun candidateDuplicates(row: CandidateRow): List<CandidateRow> =
-        dao.candidatesMatching(row.id, row.currency, row.amount, row.type, row.merchantKey,
-            row.timestamp - DuplicateWindowMillis, row.timestamp + DuplicateWindowMillis)
+    private suspend fun candidateDuplicates(row: CandidateRow): List<CandidateRow> {
+        val fromStatement = row.source == STATEMENT_SOURCE
+        val nearTime = if (fromStatement) emptyList() else dao.candidatesMatching(
+            row.id, row.currency, row.amount, row.type, row.merchantKey,
+            row.timestamp - DuplicateWindowMillis, row.timestamp + DuplicateWindowMillis,
+        )
+        val nearDate = dao.statementDateMatches(row.id, row.currency, row.amount, row.type, row.merchantKey,
+            previousDay(row.day), followingDay(row.day), fromStatement)
+        val reference = row.referenceHash
+        val account = row.accountHint
+        val byReference = if (fromStatement && reference != null && account != null) {
+            dao.statementReferenceMatches(row.id, row.currency, account, reference)
+        } else emptyList()
+        return (nearTime + nearDate + byReference).distinctBy { it.id }
+    }
 
     private suspend fun ledgerDuplicates(row: CandidateRow): List<EntryRow> {
         if ((dao.currentSettings()?.currency ?: "USD") != row.currency) return emptyList()
-        val firstDay = (row.day.toLong() - 1).coerceAtLeast(Int.MIN_VALUE.toLong()).toInt()
-        val lastDay = (row.day.toLong() + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        return dao.entriesMatching(row.amount, row.type, firstDay, lastDay).filter {
-            normalizeMerchant(it.title).key == row.merchantKey
+        return dao.entriesMatching(row.amount, row.type, previousDay(row.day), followingDay(row.day)).filter {
+            normalizeMerchant(it.title).key == row.merchantKey &&
+                (row.source != STATEMENT_SOURCE || it.account == row.accountHint)
         }
     }
+
+    private fun previousDay(day: Int): Int = if (day == Int.MIN_VALUE) day else day - 1
+    private fun followingDay(day: Int): Int = if (day == Int.MAX_VALUE) day else day + 1
 
     private companion object {
         const val DuplicateWindowMillis = 15L * 60 * 1000

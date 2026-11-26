@@ -17,3 +17,7 @@ Review supports editing the title, choosing an account and category, selecting a
 A posted entry may be edited through ordinary ledger operations. Deleting it clears the candidate link and leaves the candidate closed. Pending alerts expire after 30 days on application startup. Closed fingerprints prevent the same alert from reappearing.
 
 The synthetic button uses stable event IDs. Loading the same pair again exercises exact deduplication. Content from real Android notifications is inaccessible in this build. Amount and currency follow the accepted parser result.
+
+## Alpha 0.3.2 statements
+
+CSV and TSV rows use the same candidate inbox and ledger approval rules. The new synthetic wallet profiles and statement matching use date-appropriate evidence before allowing a post. [Statement workflow](STATEMENT_IMPORT.md)

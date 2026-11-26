@@ -22,3 +22,10 @@ Live parser compatibility, encrypted storage and migration, device locking, stan
 - Android biometric and credential behavior, capture protection, document-provider interoperability and lower-memory devices need testing.
 - Ledger, chart and encryption overhead on real Android devices remains unmeasured.
 - Gradle and current Android lint remain blocked in the execution environment.
+
+## Alpha 0.3.2
+
+- Encrypted Room startup, Keystore activation, migration and full-ledger replacement remain blocked on a verified Android driver and device.
+- Live notification collection and permission requests remain disabled. Real parser compatibility is unknown.
+- CSV supports explicit date, amount and direction mappings. Transfer pairing across two accounts and full pending-to-settled lifecycle are not automated. Known ambiguous rows need separate review.
+- Standard Gradle and current Android lint remain blocked. Try provider interoperability, statement splits, lock and resume, and the complete UI flow on a phone.

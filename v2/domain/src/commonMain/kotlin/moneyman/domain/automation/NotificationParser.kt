@@ -6,6 +6,8 @@ import moneyman.domain.parseMinorUnits
 // These identifiers cannot be Android application IDs. They are reserved for local demos.
 const val SYNTHETIC_CHASE = "fixture:chase"
 const val SYNTHETIC_WALLET = "fixture:wallet"
+const val SYNTHETIC_GOOGLE_WALLET = "fixture:google-wallet"
+const val SYNTHETIC_SAMSUNG_WALLET = "fixture:samsung-wallet"
 const val SYNTHETIC_GENERIC = "fixture:generic"
 
 data class NotificationEvent(
@@ -23,6 +25,7 @@ enum class RejectionReason {
     INVALID_EVENT,
     NON_TRANSACTION,
     PENDING,
+    TRANSFER_REQUIRES_MANUAL_ENTRY,
     UNSUPPORTED_FORMAT,
     INVALID_AMOUNT,
     AMBIGUOUS_CURRENCY,
@@ -63,6 +66,18 @@ private val fixtureRegistry = mapOf(
     SYNTHETIC_WALLET to listOf(
         Template("wallet-fixture-v1", Regex("""Payment completed: (\$)(\S+) to (.+)"""), EntryType.EXPENSE, defaultCurrency = "USD"),
     ),
+    SYNTHETIC_GOOGLE_WALLET to listOf(
+        Template("google-wallet-purchase-fixture-v1",
+            Regex("""Google Wallet fixture · Purchase settled: ([A-Z]{3}) (\S+) at (.+)"""), EntryType.EXPENSE),
+        Template("google-wallet-refund-fixture-v1",
+            Regex("""Google Wallet fixture · Refund settled: ([A-Z]{3}) (\S+) from (.+)"""), EntryType.INCOME),
+    ),
+    SYNTHETIC_SAMSUNG_WALLET to listOf(
+        Template("samsung-wallet-purchase-fixture-v1",
+            Regex("""Samsung Wallet fixture · Card purchase posted: ([A-Z]{3}) (\S+) at (.+)"""), EntryType.EXPENSE),
+        Template("samsung-wallet-refund-fixture-v1",
+            Regex("""Samsung Wallet fixture · Card refund posted: ([A-Z]{3}) (\S+) from (.+)"""), EntryType.INCOME),
+    ),
     SYNTHETIC_GENERIC to listOf(
         Template("generic-purchase-fixture-v1", Regex("""Purchase completed: ([A-Z]{3}|[₹€£¥$]) ?(\S+) at (.+)"""), EntryType.EXPENSE),
         Template("generic-refund-fixture-v1", Regex("""Refund received: ([A-Z]{3}|[₹€£¥$]) ?(\S+) from (.+)"""), EntryType.INCOME),
@@ -76,6 +91,14 @@ private val fixtureRegistry = mapOf(
 private val pendingTerms = Regex("""\b(pending|authorization|authorisation|processing)\b""", RegexOption.IGNORE_CASE)
 private val nonTransactionTerms = Regex(
     """\b(?:otp|passcode|password|declined|failed|reversal|reversed|verification code|security alert|balance alert|payment request)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val transferHeading = Regex(
+    """^(?:(?:Google Wallet|Samsung Wallet) fixture · )?(?:(?:Internal |Account |Bank )?transfer (?:completed|settled|posted)|(?:Credit card|Card) (?:repayment|payment) (?:completed|settled|posted)):""",
+    RegexOption.IGNORE_CASE,
+)
+private val repaymentDescription = Regex(
+    """\b(?:internal transfer|account transfer|credit card repayment|credit card payment)\b""",
     RegexOption.IGNORE_CASE,
 )
 private val merchantFormat = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N} .&#*'’_()/+\-]{0,79}""")
@@ -101,6 +124,7 @@ fun parseNotification(
     val text = event.text.trim()
     if (nonTransactionTerms.containsMatchIn(text)) return reject(RejectionReason.NON_TRANSACTION)
     if (pendingTerms.containsMatchIn(text)) return reject(RejectionReason.PENDING)
+    if (transferHeading.containsMatchIn(text)) return reject(RejectionReason.TRANSFER_REQUIRES_MANUAL_ENTRY)
 
     for (template in templates) {
         val match = template.pattern.matchEntire(text) ?: continue
@@ -117,6 +141,7 @@ fun parseNotification(
         val amount = parseAmount(number, template.numberStyle, precision) ?: return reject(RejectionReason.INVALID_AMOUNT)
         val suffix = suffixFormat.matchEntire(details) ?: return reject(RejectionReason.UNSUPPORTED_FORMAT)
         val (merchant, maskedAccount, reference) = suffix.destructured
+        if (repaymentDescription.containsMatchIn(merchant)) return reject(RejectionReason.TRANSFER_REQUIRES_MANUAL_ENTRY)
         if (!merchantFormat.matches(merchant) || privateIdentifier.containsMatchIn(merchant) ||
             privateIdentifier.containsMatchIn(reference)) {
             return reject(RejectionReason.UNSUPPORTED_FORMAT)

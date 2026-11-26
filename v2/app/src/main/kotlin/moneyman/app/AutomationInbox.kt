@@ -58,14 +58,19 @@ internal fun AutomationInbox(
     candidates: List<CandidateRow>?,
     settings: Boolean,
     openSettings: () -> Unit,
+    openStatements: () -> Unit,
     run: (suspend () -> Unit) -> Unit,
 ) {
     val mappings by repository.accountMappings.collectAsStateWithLifecycle(emptyList())
     val rules by repository.merchantRules.collectAsStateWithLifecycle(emptyList())
+    var bulkConfirmation by remember { mutableStateOf(false) }
+    var bulkSelection by remember { mutableStateOf(setOf<String>()) }
+    var visibleLimit by remember { mutableIntStateOf(30) }
     var clearPending by remember { mutableStateOf(false) }
     var reviewing by remember { mutableStateOf<CandidateRow?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Automation inbox", style = MaterialTheme.typography.titleLarge)
+        OutlinedButton(onClick = openStatements) { Text("Import statement") }
         TextButton(onClick = openSettings) { Text(if (settings) "Pending transactions" else "Automation settings") }
         if (settings) {
             Panel {
@@ -89,13 +94,16 @@ internal fun AutomationInbox(
                 if (active.isEmpty() && screen.settings.currency == "USD") {
                     Text("Previously reviewed examples stay closed if loaded again.", style = MaterialTheme.typography.bodySmall)
                 }
-                for (candidate in active) {
+                if (bulkSelection.isNotEmpty()) Button(onClick = { bulkConfirmation = true }) {
+                    Text("Review ${bulkSelection.size} selected")
+                }
+                for (candidate in active.take(visibleLimit)) {
                     key(candidate.id) {
                         Panel {
                             Text(candidate.merchant, style = MaterialTheme.typography.titleMedium)
                             Text(formatMoney(candidate.amount, candidate.currency), style = MaterialTheme.typography.headlineSmall)
-                            val date = Instant.ofEpochMilli(candidate.timestamp).atZone(ZoneId.of(screen.settings.reportingZone)).toLocalDate()
-                            Text("${candidate.source.displayLabel()} · ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}")
+                            val date = java.time.LocalDate.ofEpochDay(candidate.day.toLong())
+                            Text("${if (candidate.source == STATEMENT_SOURCE) "CSV statement" else candidate.source.displayLabel()} · ${date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))}")
                             Text(listOfNotNull(
                                 screen.accounts.firstOrNull { it.id == candidate.accountHint }?.name,
                                 categories.firstOrNull { it.id == candidate.categoryHint }?.name,
@@ -103,12 +111,44 @@ internal fun AutomationInbox(
                             Text(candidate.confidence, style = MaterialTheme.typography.labelSmall)
                             if (candidate.status == "POSSIBLE_DUPLICATE") Text("Possible duplicate", color = MaterialTheme.colorScheme.error)
                             Button(onClick = { reviewing = candidate }) { Text("Review") }
+                            if (candidate.source == STATEMENT_SOURCE && candidate.status == "NEEDS_REVIEW" && candidate.accountHint != null) {
+                                val selected = candidate.id in bulkSelection
+                                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Checkbox(selected, { checked ->
+                                        bulkSelection = if (checked) bulkSelection + candidate.id else bulkSelection - candidate.id
+                                    }, enabled = selected || bulkSelection.size < 100)
+                                    Text("Select for bulk approval")
+                                }
+                            }
                         }
                     }
                 }
+                if (visibleLimit < active.size) TextButton(onClick = { visibleLimit += 30 }) { Text("Show more") }
             }
         }
     }
+    if (bulkConfirmation) AlertDialog(
+        onDismissRequest = { bulkConfirmation = false },
+        title = { Text("Approve selected statement rows?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val selected = candidates.orEmpty().filter { it.id in bulkSelection }
+                Text("${selected.size} rows will be checked again before posting. Review possible transfers, reversals and duplicates individually.")
+                for (row in selected) {
+                    val account = screen.accounts.firstOrNull { it.id == row.accountHint }?.name ?: "Account required"
+                    Text("${row.merchant} · ${row.type.displayLabel()} · ${formatMoney(row.amount, row.currency)} · $account")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { run {
+                repository.approveStatementBulk(bulkSelection.toList())
+                bulkSelection = emptySet()
+                bulkConfirmation = false
+            } }) { Text("Approve selected") }
+        },
+        dismissButton = { TextButton(onClick = { bulkConfirmation = false }) { Text("Cancel") } },
+    )
     if (clearPending) AlertDialog(
         onDismissRequest = { clearPending = false },
         title = { Text("Reject all pending transactions?") },
@@ -167,7 +207,7 @@ private fun CandidateReview(
         title = { Text("Review ${formatMoney(candidate.amount, candidate.currency)}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Synthetic alert. Confirming adds a transaction to your ledger.")
+                Text(if (candidate.source == STATEMENT_SOURCE) "Statement row. Confirming adds an entry to your ledger." else "Synthetic alert. Confirming adds a transaction to your ledger.")
                 if (candidate.currency != screen.settings.currency) Text("Ledger currency differs. This alert cannot be approved.")
                 OutlinedTextField(title, { title = it }, label = { Text("Merchant or title") }, singleLine = true)
                 Choice("Account", account, screen.accounts.map { it.id to it.name }) { account = it }
@@ -202,6 +242,10 @@ private fun CandidateReview(
                             }
                         }
                     }
+                    if (matches?.referenceConflict == true) {
+                        Text("The same statement reference has different transaction details. Compare with the bank before recording another entry.",
+                            color = MaterialTheme.colorScheme.error)
+                    }
                     if (matches?.entries?.isNotEmpty() == true) Row {
                         Checkbox(separate, { separate = it })
                         Text("This is a different purchase", Modifier.padding(top = 12.dp))
@@ -213,7 +257,7 @@ private fun CandidateReview(
             }
         },
         confirmButton = {
-            TextButton(enabled = matches != null && (if (matches.entries.isNotEmpty()) separate else !flagged || reviewed) &&
+            TextButton(enabled = matches != null && !matches.referenceConflict && (if (matches.entries.isNotEmpty()) separate else !flagged || reviewed) &&
                 selectedAccount != null && title.isNotBlank() && candidate.currency == screen.settings.currency,
                 onClick = {
                     val target = selectedAccount ?: return@TextButton
