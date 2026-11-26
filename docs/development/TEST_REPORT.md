@@ -35,3 +35,9 @@ On the host JVM, median parser time for 1,000, 10,000, and 100,000 alerts was 2.
 ### Host backup codec performance
 
 Five paired trials on JDK 17 used approximately 141 bytes per synthetic row. Median encryption and decryption were 115/118 ms at 1,000 rows, 131/129 ms at 10,000, and 293/296 ms at 100,000. The envelope adds 63 bytes. Measurements exclude SQLite snapshots, Android providers, memory profiling, migration, authentication and encrypted reads.
+
+## Resume checkpoint
+
+The user reports completing Alpha 0.3.1 physical phone testing. Device model, test-by-test results and logs were not supplied. This report does not validate a future encrypted database, migration or restore.
+
+The resume build retried Gradle with `--offline --no-daemon --no-watch-fs -Dorg.gradle.jvmargs= -Dorg.gradle.internal.instrumentation.agent=false`. It failed during Gradle cache initialization with `Could not determine a usable wildcard IP`. The environment rejects local IPv4 and IPv6 socket creation. The Android SDK and cached compiler artifacts are available. No physical device can be accessed from this sandbox.

@@ -18,3 +18,7 @@ No SQLCipher AAR was available in the local Gradle cache. A request for the vend
 ## Activation checks
 
 Verify an isolated encrypted file on Android before integrating any ledger migration. Confirm native ABI and ELF alignment, SQLite and Room compatibility, wrong-key rejection, reopening, and transactions and migrations on the Android driver. Check database, WAL and journal files for plaintext fixture markers. Independently validate the v2 schema identity, integrity, foreign keys, index definitions, row counts and financial fixtures before moving the app to the encrypted file. Test unsuccessful migration and interrupted replacement with the plaintext source retained. Flash storage and wear leveling preclude a guarantee of physical erasure.
+
+## Alpha 0.3.1b compatibility recheck
+
+The independent recheck found no cached SQLCipher Android artifact. Maven Central remained inaccessible by DNS, and the session cannot open an Android Debug Bridge server socket or access a USB Android device. Room 2 compatibility mode and the vendor factory are documented, but the selected AAR, native ABI, pinned Room and SQLite combination, and actual device migration remain unverified. The existing app-private ledger is preserved with its existing storage path. Encrypted activation and full-ledger replacement remain blocked.
