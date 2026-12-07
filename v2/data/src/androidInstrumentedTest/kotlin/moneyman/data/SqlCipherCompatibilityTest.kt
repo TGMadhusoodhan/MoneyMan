@@ -171,7 +171,7 @@ class SqlCipherCompatibilityTest {
                     assertTrue("Cipher library did not return a version", it.moveToFirst())
                     it.getString(0)
                 }
-                val expected = InstrumentationRegistry.getArguments().getString("probeCipherVersion") ?: "4.20.0"
+                val expected = InstrumentationRegistry.getArguments().getString("probeCipherVersion") ?: "4.17.0"
                 assertTrue("Unexpected native SQLCipher version", cipherVersion.startsWith(expected))
                 android.util.Log.i("MoneyManCipherProbe",
                     "synthetic probe: sdk=${Build.VERSION.SDK_INT}, abi=${Build.SUPPORTED_ABIS.first()}, pageSize=$physicalPageSize, cipher=$cipherVersion")
